@@ -2139,8 +2139,22 @@ renderAll();
     const selEmpresa = document.getElementById('filtroEmpresa');
     const selObra = document.getElementById('filtroObra');
 
+    // A tabela "works" acumula uma linha pra cada nome de obra que já apareceu em QUALQUER
+    // importação desde o início (upsert por texto — nunca apaga nada). Se o cliente já subiu
+    // bases com grafias diferentes pra mesma obra (ex.: "N-RJ" numa carga antiga e "NATURGY RIO"
+    // na carga atual), as duas ficam gravadas pra sempre, e o filtro mostra "obra" fantasma sem
+    // veículo nenhum hoje. Pra não exibir esse lixo acumulado, só lista aqui a obra que tem pelo
+    // menos 1 veículo na carga ATIVA agora — sem precisar mexer no banco.
+    await carregarBatchAtivo();
+    let worksComVeiculo = works || [];
+    if (activeImportBatchId) {
+      const { data: veicAtivos } = await sb.from('vehicles').select('work_id').eq('last_import_batch_id', activeImportBatchId);
+      const idsAtivos = new Set((veicAtivos||[]).map(v => v.work_id).filter(Boolean));
+      worksComVeiculo = (works||[]).filter(w => idsAtivos.has(w.id));
+    }
+
     (companies||[]).forEach(c => selEmpresa.insertAdjacentHTML('beforeend', `<option value="${c.id}">${c.name}</option>`));
-    (works||[]).forEach(w => {
+    worksComVeiculo.forEach(w => {
       selObra.insertAdjacentHTML('beforeend', `<option value="${w.id}">${w.name || w.code}</option>`);
       window.__worksByName[w.name || w.code] = w.id;
     });
