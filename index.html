@@ -1828,7 +1828,8 @@ renderAll();
     return partes;
   }
 
-  document.getElementById('btnConfirmarImport').addEventListener('click', async () => {
+  // forceReimport=true: o usuário viu o aviso de "arquivo já importado" e escolheu subir de novo mesmo assim.
+  async function executarImportacao(forceReimport){
     const msgEl = document.getElementById('importResultMsg');
     const { data: { session } } = await sb.auth.getSession();
     if (!session) { msgEl.textContent = 'Sessão expirada, faça login novamente.'; return; }
@@ -1860,9 +1861,12 @@ renderAll();
 
     try {
       msgEl.textContent = `Enviando 1/${totalChamadas} (dados principais)...`;
-      let result = await chamarEdge({ ...ultimoArquivo, modules: modulosPequenos, finalize: pedacosGrandes.length === 0 });
+      let result = await chamarEdge({ ...ultimoArquivo, modules: modulosPequenos, finalize: pedacosGrandes.length === 0, ...(forceReimport ? { forceReimport: true } : {}) });
       if (result.warning === 'DUPLICATE_FILE') {
-        msgEl.innerHTML = `⚠️ Este arquivo aparenta já ter sido importado em ${new Date(result.previousImportAt).toLocaleString('pt-BR')}.`;
+        msgEl.innerHTML = `⚠️ Este arquivo já foi importado em ${new Date(result.previousImportAt).toLocaleString('pt-BR')}.<br>
+          <button type="button" id="btnForcarReimport" style="margin-top:8px;padding:7px 14px;border:0;border-radius:8px;background:#00468C;color:#fff;font-weight:600;cursor:pointer;">Subir de novo mesmo assim</button>
+          <span style="margin-left:8px;color:var(--muted);font-size:12px;">Cria uma nova carga com os dados deste arquivo.</span>`;
+        document.getElementById('btnForcarReimport').addEventListener('click', () => executarImportacao(true));
         return;
       }
       if (result.error) { msgEl.innerHTML = '❌ ' + result.error; return; }
@@ -1886,7 +1890,8 @@ renderAll();
     } catch(err){
       msgEl.textContent = 'Erro de conexão: ' + err.message;
     }
-  });
+  }
+  document.getElementById('btnConfirmarImport').addEventListener('click', () => executarImportacao(false));
 })();
 </script>
 <script>
