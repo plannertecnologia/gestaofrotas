@@ -318,7 +318,9 @@
           <div class="kpi navy"><div class="label">Custo Mensal</div><div class="value" id="f_custoMensal">–</div><div class="sub">locação cadastrada</div></div>
           <div class="kpi teal"><div class="label">Custo Médio/Veículo</div><div class="value" id="f_custoMedio">–</div><div class="sub">média simples</div></div>
           <div class="kpi navy"><div class="label">GTF</div><div class="value" id="f_qtdGtf">–</div><div class="sub">gestão de frota (contrato)</div></div>
+          <div class="kpi navy"><div class="label">GTF · Custo Mensal</div><div class="value" id="f_custoGtf">–</div><div class="sub" id="f_custoGtfPct">–</div></div>
           <div class="kpi teal"><div class="label">RAC</div><div class="value" id="f_qtdRac">–</div><div class="sub">rent a car (provisório)</div></div>
+          <div class="kpi teal"><div class="label">RAC · Custo Mensal</div><div class="value" id="f_custoRac">–</div><div class="sub" id="f_custoRacPct">–</div></div>
           <div class="kpi warn" style="display:none;"><div class="label">Candidatos à Devolução</div><div class="value" id="f_qtdDevolucao">–</div><div class="sub" id="f_qtdDevolucaoPct">–</div></div>
         </div>
         <div class="grid cols-3">
@@ -331,8 +333,9 @@
           <div class="card"><h3>Mix da Frota</h3><div class="chart-wrap" id="f_mixWrap"><canvas id="f_chartMix"></canvas></div></div>
           <div class="card"><h3>Telemetria / Rastreador</h3><div class="barlist" id="f_rastreador"></div></div>
         </div>
-        <div class="grid cols-2" style="grid-template-columns:1fr;">
-          <div class="card"><h3>GTF x RAC</h3><div class="cs">Classificação direta da base oficial</div><div class="chart-wrap" id="f_tipoContratoWrap"><canvas id="f_chartTipoContrato"></canvas></div></div>
+        <div class="grid cols-2">
+          <div class="card"><h3>GTF x RAC (quantidade)</h3><div class="cs">Classificação direta da base oficial</div><div class="chart-wrap" id="f_tipoContratoWrap"><canvas id="f_chartTipoContrato"></canvas></div></div>
+          <div class="card"><h3>GTF x RAC (custo mensal)</h3><div class="cs">R$ de locação por tipo de contrato</div><div class="chart-wrap" id="f_tipoContratoValorWrap"><canvas id="f_chartTipoContratoValor"></canvas></div></div>
         </div>
         <div class="grid cols-2" style="display:none;">
           <div class="card"><h3>Candidatos à Devolução</h3><div class="cs">Auditoria de frota — veículos com maior chance de devolução à locadora</div>
@@ -463,7 +466,7 @@
         </div>
         <div class="grid cols-2" style="grid-template-columns:1fr;">
           <div class="card"><h3>Descontos por Colaborador</h3><div class="cs">Top 10 por valor</div>
-            <table class="mini"><thead><tr><th>Colaborador</th><th>Qtd.</th><th>Valor</th></tr></thead><tbody id="d_tabelaColab"></tbody></table>
+            <table class="mini"><thead><tr><th>Colaborador</th><th>Obra</th><th>Tipo de desconto</th><th>Qtd.</th><th>Valor</th></tr></thead><tbody id="d_tabelaColab"></tbody></table>
           </div>
         </div>
       </div>
@@ -739,8 +742,10 @@
 
 <script>
 /* ========================= PALETA ========================= */
-const COLORS = { blue:'#1692D6', navy:'#071B2E', blueDark:'#0B6BAA', teal:'#139684', tealDark:'#0D6E61', cyan:'#8FC8E0', gold:'#E8A23D', danger:'#D6483F', muted:'#5B6B7D' };
-const PAL = [COLORS.blue, COLORS.teal, COLORS.gold, COLORS.blueDark, COLORS.tealDark, COLORS.danger, COLORS.cyan, COLORS.muted];
+// Paleta dos gráficos alinhada ao BI do cliente (Concrejato): um azul-marinho único (#00468C) e
+// seus tons, em vez de várias cores — o cliente achou os gráficos "muito coloridos".
+const COLORS = { blue:'#00468C', navy:'#071B2E', blueDark:'#003366', teal:'#2E75B6', tealDark:'#1F4E79', cyan:'#9DC3E6', gold:'#5B9BD5', danger:'#00468C', muted:'#5B6B7D' };
+const PAL = ['#00468C','#2E75B6','#5B9BD5','#9DC3E6','#1F4E79','#7F9DB9','#BDD7EE','#5B6B7D'];
 Chart.defaults.font.family = "'Segoe UI', Inter, Arial, sans-serif";
 Chart.defaults.color = COLORS.muted;
 Chart.defaults.font.size = 11;
@@ -779,6 +784,9 @@ const CHARTS = {}; // registry to destroy/recreate
 function fmtMoney(v){ if(v==null||isNaN(v)) return '—'; return 'R$ ' + Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function fmtMoneyShort(v){ if(v==null||isNaN(v)) return '—'; if(Math.abs(v)>=1e6) return 'R$ '+(v/1e6).toLocaleString('pt-BR',{maximumFractionDigits:2})+' mi'; if(Math.abs(v)>=1e3) return 'R$ '+(v/1e3).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mil'; return fmtMoney(v); }
 function fmtNum(v){ if(v==null||isNaN(v)) return '—'; return Number(v).toLocaleString('pt-BR'); }
+// No banco o tipo é gravado como PESADA/LEVE/...; na tela usa o nome igual ao da planilha (PESADO).
+function tipoFrotaLabel(t){ if(!t) return '(sem tipo)'; return t==='PESADA' ? 'PESADO' : t; }
+window.tipoFrotaLabel = tipoFrotaLabel;
 function pct(a,b){ if(!b) return 0; return Math.round(1000*a/b)/10; }
 function mkChart(id, config){ if(CHARTS[id]){ CHARTS[id].destroy(); } const ctx=document.getElementById(id); if(!ctx) return; CHARTS[id]=new Chart(ctx, config); }
 function aplicarDestaquePorIndice(cores, ativoIndex){
@@ -792,7 +800,7 @@ function barList(el, dataObj, opts={}){
     const w = Math.max(4, Math.round(100*v/max));
     const isActive = opts.activeKey && k === opts.activeKey;
     const anyActive = !!opts.activeKey;
-    const color = opts.color || PAL[i%PAL.length];
+    const color = opts.color || COLORS.blue;
     const val = opts.money ? fmtMoneyShort(v) : fmtNum(v);
     const rowStyle = [
       opts.clickable ? 'cursor:pointer;' : '',
@@ -950,6 +958,13 @@ function renderFrota(){
   document.getElementById('f_custoMedio').textContent = fmtMoneyShort(f.custoMedio);
   document.getElementById('f_qtdGtf').textContent = fmtNum(f.tipoContrato?.GTF||0);
   document.getElementById('f_qtdRac').textContent = fmtNum(f.tipoContrato?.RAC||0);
+  const cGtf = f.tipoContratoCusto?.GTF||0, cRac = f.tipoContratoCusto?.RAC||0;
+  document.getElementById('f_custoGtf').textContent = fmtMoneyShort(cGtf);
+  document.getElementById('f_custoRac').textContent = fmtMoneyShort(cRac);
+  document.getElementById('f_custoGtfPct').textContent = pct(cGtf, cGtf+cRac)+'% do custo mensal';
+  document.getElementById('f_custoRacPct').textContent = pct(cRac, cGtf+cRac)+'% do custo mensal';
+  mkChart('f_chartTipoContratoValor', {type:'doughnut', data:{labels:['GTF','RAC'], datasets:[{data:[cGtf,cRac], backgroundColor:[COLORS.navy,COLORS.blue], borderColor:'#fff', borderWidth:3}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'62%',plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:(c)=>c.label+': '+fmtMoney(c.parsed)}},datalabels:{formatter:(v,ctx)=>{ const t=cGtf+cRac; return t? Math.round(1000*v/t)/10+'%':''; }}}}});
   document.getElementById('f_qtdDevolucao').textContent = fmtNum(f.qtdDevolucao||0);
   document.getElementById('f_qtdDevolucaoPct').textContent = pct(f.qtdDevolucao||0, f.total)+'% da frota';
   mkChart('f_chartTipoContrato', {type:'doughnut', data:{labels:['GTF','RAC'], datasets:[{data:[f.tipoContrato?.GTF||0, f.tipoContrato?.RAC||0], backgroundColor:[COLORS.navy,COLORS.gold], borderColor:'#fff', borderWidth:3}]},
@@ -1062,7 +1077,7 @@ function renderDesc(){
       onClick:(evt,els)=>{ if(els.length && window.aplicarFiltroMotivoDesc) window.aplicarFiltroMotivoDesc(motivoDescLabels[els[0].index]); }}});
   document.getElementById('d_tabelaColab').innerHTML = d.topColab.map(r=>{
     const tag = r.qtd>1 ? 'mid' : 'ok';
-    return `<tr><td>${r.nome}</td><td>${r.qtd}</td><td>${fmtMoney(r.valor)}</td></tr>`;
+    return `<tr><td>${r.nome}</td><td>${r.obra}</td><td>${r.motivo}</td><td>${r.qtd}</td><td>${fmtMoney(r.valor)}</td></tr>`;
   }).join('');
 }
 
@@ -1104,7 +1119,7 @@ function renderMultas(){
     `<tr><td>${nome}</td><td>${fmtNum(r.qtd)}</td><td>${fmtMoney(r.valor)}</td></tr>`
   ).join('');
   const gravOrdem = ['LEVE','MÉDIA','GRAVE','GRAVÍSSIMA','REMULTA'];
-  const gravCores = { LEVE:COLORS.teal, 'MÉDIA':COLORS.gold, GRAVE:'#E8773D', GRAVÍSSIMA:COLORS.danger, REMULTA:COLORS.muted };
+  const gravCores = { LEVE:'#BDD7EE', 'MÉDIA':'#9DC3E6', GRAVE:'#5B9BD5', GRAVÍSSIMA:'#00468C', REMULTA:'#7F7F7F' };
   const gravLabels = gravOrdem.filter(g => m.porGravidade?.[g]);
   mkChart('m_chartGravidade', {type:'doughnut', data:{labels:gravLabels, datasets:[{data:gravLabels.map(g=>m.porGravidade[g].qtd), backgroundColor:gravLabels.map(g=>gravCores[g]||COLORS.muted), borderColor:'#fff', borderWidth:3}]},
     options:{responsive:true,maintainAspectRatio:false,cutout:'60%',plugins:{legend:{position:'bottom',labels:{boxWidth:9,font:{size:9.5}}},tooltip:{callbacks:{label:(ctx)=>{ const g=gravLabels[ctx.dataIndex]; return `${g}: ${fmtNum(m.porGravidade[g].qtd)} (${fmtMoney(m.porGravidade[g].valor)})`; }}}}}});
@@ -1132,7 +1147,7 @@ function renderAbast(){
     options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}});
   const formaPagLabels = Object.keys(b.porFormaPagamento||{});
   // Mesma paleta azul do gráfico de forma de pagamento do BI do cliente (TAG/CORINGA em tons de azul).
-  const formaPagCores = [COLORS.blueDark, COLORS.blue, COLORS.cyan, COLORS.teal, COLORS.gold, COLORS.danger];
+  const formaPagCores = PAL;
   mkChart('b_chartFormaPag', {type:'doughnut', data:{labels:formaPagLabels, datasets:[{data:formaPagLabels.map(f=>b.porFormaPagamento[f].qtd), backgroundColor:formaPagLabels.map((f,i)=>formaPagCores[i%formaPagCores.length]), borderColor:'#fff', borderWidth:3}]},
     options:{responsive:true,maintainAspectRatio:false,cutout:'60%',plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:(ctx)=>{ const f=formaPagLabels[ctx.dataIndex]; const r=b.porFormaPagamento[f]; return `${f}: ${fmtNum(r.qtd)} (${fmtMoney(r.valor)})`; }}}}}});
   document.getElementById('b_tabelaFormaPag').innerHTML = formaPagLabels.map(f=>{
@@ -1486,6 +1501,8 @@ renderAll();
     if (s.includes('LEVE')) return 'LEVE';
     if (s.includes('FURG')) return 'FURGAO';
     if (s.includes('UTILIT')) return 'UTILITARIO';
+    if (s.includes('EQUIP')) return 'EQUIPAMENTO';
+    if (s.includes('REBOQ')) return 'REBOQUE';
     return null;
   }
 
@@ -2184,9 +2201,9 @@ renderAll();
     if (error) { console.error('Erro ao carregar frota:', error); return; }
 
     const mixTipoTotal = {};
-    vehiclesAll.forEach(v=>{ const tipo = v.fleet_type || '(sem tipo)'; mixTipoTotal[tipo] = (mixTipoTotal[tipo]||0)+1; });
+    vehiclesAll.forEach(v=>{ const tipo = tipoFrotaLabel(v.fleet_type); mixTipoTotal[tipo] = (mixTipoTotal[tipo]||0)+1; });
 
-    const vehicles = filtroTipoFrota ? vehiclesAll.filter(v => (v.fleet_type||'(sem tipo)') === filtroTipoFrota) : vehiclesAll;
+    const vehicles = filtroTipoFrota ? vehiclesAll.filter(v => tipoFrotaLabel(v.fleet_type) === filtroTipoFrota) : vehiclesAll;
 
     const total = vehicles.length;
     const custoMensal = vehicles.reduce((s,v)=>s+(Number(v.monthly_cost)||0),0);
@@ -2194,6 +2211,7 @@ renderAll();
     const porObraQtd = {}, porObraCusto = {}, locadoraTop = {}, rastreador = {};
     const tempoBucket = {'0m':0,'1-3m':0,'4-6m':0,'7-12m':0,'13-18m':0,'19-24m':0,'25m+':0};
     const tipoContrato = { GTF:0, RAC:0 };
+    const tipoContratoCusto = { GTF:0, RAC:0 };
     let qtdDevolucao = 0;
     const devolucaoCandidatos = [];
 
@@ -2206,7 +2224,8 @@ renderAll();
       const rast = v.tracker_provider || 'Sem rastreador';
       rastreador[rast] = (rastreador[rast]||0)+1;
       tempoBucket[bucketTempo(mesesRestantes(v.contract_end))]++;
-      if (v.contract_type === 'RAC') tipoContrato.RAC++; else tipoContrato.GTF++;
+      if (v.contract_type === 'RAC') { tipoContrato.RAC++; tipoContratoCusto.RAC += Number(v.monthly_cost)||0; }
+      else { tipoContrato.GTF++; tipoContratoCusto.GTF += Number(v.monthly_cost)||0; }
       if (v.devolution_chance === 'SIM') {
         qtdDevolucao++;
         devolucaoCandidatos.push({ plate: v.plate, model: v.model, obra: obraNome, gasto: Number(v.audit_fuel_spend)||0 });
@@ -2220,7 +2239,7 @@ renderAll();
       locadoraTop: topN(locadoraTop,8), tempoRestanteBucket: tempoBucket,
       mixTipo: topN(mixTipoTotal,10), rastreador: topN(rastreador,8),
       filtroTipo: filtroTipoFrota,
-      tipoContrato, qtdDevolucao, devolucaoCandidatos: devolucaoCandidatos.slice(0,15),
+      tipoContrato, tipoContratoCusto, qtdDevolucao, devolucaoCandidatos: devolucaoCandidatos.slice(0,15),
     };
   }
 
@@ -2255,12 +2274,12 @@ renderAll();
     data.forEach(r=>{
       const c = classificarStatusPrev(r.status);
       if (c === 'VENCIDO') vencido++; else if (c === 'ATENCAO') atencao++; else ok++;
-      const tipo = r.vehicles?.fleet_type || '(sem tipo)';
+      const tipo = tipoFrotaLabel(r.vehicles?.fleet_type);
       porTipoTotal[tipo] = (porTipoTotal[tipo]||0)+1;
     });
     const dataFiltrada = data.filter(r =>
       (!filtroPrev.status || classificarStatusPrev(r.status) === filtroPrev.status) &&
-      (!filtroPrev.tipo || (r.vehicles?.fleet_type||'(sem tipo)') === filtroPrev.tipo)
+      (!filtroPrev.tipo || tipoFrotaLabel(r.vehicles?.fleet_type) === filtroPrev.tipo)
     );
     const porObra={};
     dataFiltrada.forEach(r=>{
@@ -2468,10 +2487,13 @@ renderAll();
     const { data: dataAll, error } = await q;
     if (error) { console.error('descontos', error); return; }
 
+    // A planilha grafa o mesmo motivo de dois jeitos (ex.: "MULTA DE TRÂNSITO" e "MULTA DE TRANSITO"):
+    // tira acento/espaço e põe em maiúsculas pra juntar tudo num motivo só.
+    const normMotivo = (v) => { const t = String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toUpperCase(); return t || '(NÃO INFORMADO)'; };
     const motivoTotal = {};
-    dataAll.forEach(r=>{ const m = (r.raw_data||{})['MOTIVO DESCONTO'] || '(não informado)'; motivoTotal[m] = (motivoTotal[m]||0)+1; });
+    dataAll.forEach(r=>{ const m = normMotivo((r.raw_data||{})['MOTIVO DESCONTO']); motivoTotal[m] = (motivoTotal[m]||0)+1; });
 
-    const data = filtroMotivoDesc ? dataAll.filter(r => ((r.raw_data||{})['MOTIVO DESCONTO']||'(não informado)') === filtroMotivoDesc) : dataAll;
+    const data = filtroMotivoDesc ? dataAll.filter(r => normMotivo((r.raw_data||{})['MOTIVO DESCONTO']) === filtroMotivoDesc) : dataAll;
 
     const total = data.length;
     const valorTotal = data.reduce((s,r)=>s+(Number(r.amount)||0),0);
@@ -2485,11 +2507,14 @@ renderAll();
       const rh = raw['ENVIADO AO RH'] || '(não informado)';
       enviadoRh[rh] = (enviadoRh[rh]||0)+1;
       const nome = r.employee_name || '(sem nome)';
-      if (!porColab[nome]) porColab[nome] = {qtd:0, valor:0};
+      if (!porColab[nome]) porColab[nome] = {qtd:0, valor:0, obras:new Set(), motivos:new Set()};
       porColab[nome].qtd++;
       porColab[nome].valor += (Number(r.amount)||0);
+      if (raw['OBRA']) porColab[nome].obras.add(String(raw['OBRA']).trim());
+      porColab[nome].motivos.add(normMotivo(raw['MOTIVO DESCONTO']));
     });
-    const topColab = Object.entries(porColab).sort((a,b)=>b[1].valor-a[1].valor).slice(0,10).map(([nome,v])=>({nome,qtd:v.qtd,valor:v.valor}));
+    const topColab = Object.entries(porColab).sort((a,b)=>b[1].valor-a[1].valor).slice(0,10)
+      .map(([nome,v])=>({nome,qtd:v.qtd,valor:v.valor,obra:[...v.obras].join(' / ')||'–',motivo:[...v.motivos].join(' / ')}));
     AGG.descontos = {
       total, valorTotal, porMes, porObra: topN(porObra,8),
       enviadoRh, motivoTop: topN(motivoTotal,6), topColab,
