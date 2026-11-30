@@ -109,6 +109,8 @@
 
   .grid{ display:grid; gap:16px; margin-bottom:16px; }
   .cols-2{ grid-template-columns:1.3fr 1fr; } .cols-3{ grid-template-columns:1fr 1fr 1fr; }
+  .cols-w-n{ grid-template-columns:2fr 1fr; } .cols-n-w{ grid-template-columns:1fr 1.5fr; } .cols-w-n-n{ grid-template-columns:1.5fr 1fr 1fr; }
+  .scroll-tbl{ max-height:330px; overflow-y:auto; } .scroll-tbl table.mini thead th{ position:sticky; top:0; background:#fff; } table.mini td.n, table.mini th.n{ text-align:right; }
   .card{
     background:var(--card); border-radius:var(--radius); padding:20px; box-shadow:var(--shadow);
     border:1px solid var(--line); transition:box-shadow .15s ease;
@@ -161,7 +163,7 @@
   button.primary:hover{ filter:brightness(1.08); transform:translateY(-1px); }
   button.primary:active{ transform:translateY(0); }
 
-  @media(max-width:1000px){ .cols-2,.cols-3,.import-grid{grid-template-columns:1fr;} }
+  @media(max-width:1000px){ .cols-2,.cols-3,.cols-w-n,.cols-n-w,.cols-w-n-n,.import-grid{grid-template-columns:1fr;} }
   /* Login */
   #loginOverlay{
     position:fixed; inset:0; background:
@@ -515,13 +517,32 @@
         </div>
         <div id="abast-content" style="display:none;">
           <div class="kpi-grid">
-            <div class="kpi"><div class="label">Total (R$)</div><div class="value" id="b_valor">–</div></div>
-            <div class="kpi teal"><div class="label">Transações</div><div class="value" id="b_qtd">–</div></div>
-            <div class="kpi navy"><div class="label">Litros</div><div class="value" id="b_litros">–</div></div>
+            <div class="kpi"><div class="label">Total de transações</div><div class="value" id="b_qtd">–</div></div>
+            <div class="kpi navy"><div class="label">Custo total</div><div class="value" id="b_valor">–</div><div class="sub" id="b_valorFull"></div></div>
+            <div class="kpi teal"><div class="label">Litros consumidos</div><div class="value" id="b_litros">–</div><div class="sub" id="b_litrosFull"></div></div>
+            <div class="kpi navy"><div class="label">Desempenho médio da frota</div><div class="value" id="b_desempenho">–</div><div class="sub">km/l (mediana dos abastecimentos)</div></div>
+            <div class="kpi teal"><div class="label">Média do combustível</div><div class="value" id="b_precoMedio">–</div><div class="sub">R$ por litro</div></div>
           </div>
-          <div class="grid cols-2">
-            <div class="card"><h3>Custo por Mês</h3><div class="chart-wrap" id="b_mesWrap"><canvas id="b_chartMes"></canvas></div></div>
-            <div class="card"><h3>Custo por Obra</h3><div class="barlist" id="b_porObra"></div></div>
+          <div class="grid cols-w-n">
+            <div class="card"><h3>Custo do combustível por mês</h3><div class="chart-wrap" id="b_mesWrap"><canvas id="b_chartMes"></canvas></div></div>
+            <div class="card"><h3>Tipo de serviço</h3><div class="cs">Quantidade de transações</div><div class="chart-wrap" id="b_servicoWrap"><canvas id="b_chartServico"></canvas></div></div>
+          </div>
+          <div class="grid cols-n-w">
+            <div class="card"><h3>Abastecimentos por obra</h3>
+              <div class="scroll-tbl"><table class="mini"><thead><tr><th>Obra</th><th class="n">Contagem</th><th class="n">Soma de litros</th><th class="n">Soma de valor emitido</th></tr></thead><tbody id="b_tabelaObra"></tbody><tfoot id="b_tabelaObraTotal"></tfoot></table></div>
+            </div>
+            <div class="card"><h3>Custo do combustível por tipo de combustível</h3><div class="chart-wrap" id="b_combWrap"><canvas id="b_chartComb"></canvas></div></div>
+          </div>
+          <div class="grid cols-w-n-n">
+            <div class="card"><h3>Estabelecimentos</h3>
+              <div class="scroll-tbl"><table class="mini"><thead><tr><th>Nome do estabelecimento</th><th class="n">Soma de litros</th><th class="n">Soma de valor emitido</th><th class="n">Soma de reembolsado</th></tr></thead><tbody id="b_tabelaEstab"></tbody></table></div>
+            </div>
+            <div class="card"><h3>Custo das maiores placas</h3>
+              <div class="scroll-tbl"><table class="mini"><thead><tr><th>Placa</th><th class="n">Litros</th><th class="n">Valor emitido</th></tr></thead><tbody id="b_tabelaPlacas"></tbody></table></div>
+            </div>
+            <div class="card"><h3>Motoristas com maiores gastos</h3>
+              <div class="scroll-tbl"><table class="mini"><thead><tr><th>Motorista</th><th class="n">Valor emitido</th></tr></thead><tbody id="b_tabelaMotoristas"></tbody></table></div>
+            </div>
           </div>
           <div class="grid cols-2">
             <div class="card"><h3>Abastecimentos por Forma de Pagamento</h3><div class="cs">Quantidade, valor e litros por forma de pagamento (ex.: TAG, cartão físico)</div><div class="chart-wrap" id="b_formaPagWrap"><canvas id="b_chartFormaPag"></canvas></div></div>
@@ -964,11 +985,11 @@ function renderFrota(){
   document.getElementById('f_custoGtfPct').textContent = pct(cGtf, cGtf+cRac)+'% do custo mensal';
   document.getElementById('f_custoRacPct').textContent = pct(cRac, cGtf+cRac)+'% do custo mensal';
   mkChart('f_chartTipoContratoValor', {type:'doughnut', data:{labels:['GTF','RAC'], datasets:[{data:[cGtf,cRac], backgroundColor:[COLORS.navy,COLORS.blue], borderColor:'#fff', borderWidth:3}]},
-    options:{responsive:true,maintainAspectRatio:false,cutout:'62%',plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:(c)=>c.label+': '+fmtMoney(c.parsed)}},datalabels:{formatter:(v,ctx)=>{ const t=cGtf+cRac; return t? Math.round(1000*v/t)/10+'%':''; }}}}});
+    options:{responsive:true,maintainAspectRatio:false,cutout:'48%',plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:(c)=>c.label+': '+fmtMoney(c.parsed)}},datalabels:{font:{weight:'700',size:10},formatter:(v)=>v?fmtMoneyShort(v):''}}}});
   document.getElementById('f_qtdDevolucao').textContent = fmtNum(f.qtdDevolucao||0);
   document.getElementById('f_qtdDevolucaoPct').textContent = pct(f.qtdDevolucao||0, f.total)+'% da frota';
   mkChart('f_chartTipoContrato', {type:'doughnut', data:{labels:['GTF','RAC'], datasets:[{data:[f.tipoContrato?.GTF||0, f.tipoContrato?.RAC||0], backgroundColor:[COLORS.navy,COLORS.gold], borderColor:'#fff', borderWidth:3}]},
-    options:{responsive:true,maintainAspectRatio:false,cutout:'62%',plugins:{legend:{position:'bottom'}}}});
+    options:{responsive:true,maintainAspectRatio:false,cutout:'55%',plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:(c)=>c.label+': '+fmtNum(c.parsed)+' veículos'}},datalabels:{font:{weight:'700',size:11},formatter:(v)=>v?fmtNum(v):''}}}});
   document.getElementById('f_devolucaoTabela').innerHTML = (f.devolucaoCandidatos||[]).map(d => `
     <tr><td>${d.plate}</td><td>${d.model||'–'}</td><td>${d.obra}</td><td>${fmtMoney(d.gasto)}</td></tr>
   `).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--muted)">Nenhum candidato identificado</td></tr>';
@@ -981,7 +1002,7 @@ function renderFrota(){
   const tiposFrotaLabels = Object.keys(f.mixTipo);
   const idxTipoFrotaAtivo = tiposFrotaLabels.indexOf(f.filtroTipo);
   mkChart('f_chartMix', {type:'doughnut', data:{labels:tiposFrotaLabels, datasets:[{data:Object.values(f.mixTipo), backgroundColor:aplicarDestaquePorIndice(tiposFrotaLabels.map((l,i)=>PAL[i%PAL.length]), idxTipoFrotaAtivo), borderColor:'#fff', borderWidth:3}]},
-    options:{responsive:true,maintainAspectRatio:false,cutout:'62%',plugins:{legend:{position:'bottom',labels:{boxWidth:9,font:{size:9.5}}}},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'62%',plugins:{legend:{position:'bottom',labels:{boxWidth:9,font:{size:9.5}}},tooltip:{callbacks:{label:(c)=>c.label+': '+fmtNum(c.parsed)+' veículos'}},datalabels:{formatter:(v,ctx)=>{ const t=ctx.chart.data.datasets[0].data.reduce((a,x)=>a+(Number(x)||0),0); return (v && t && v/t>=0.03) ? fmtNum(v) : ''; }}},
       onClick:(evt,els)=>{ if(els.length && window.aplicarFiltroTipoFrota) window.aplicarFiltroTipoFrota(tiposFrotaLabels[els[0].index]); }}});
 }
 
@@ -1139,12 +1160,44 @@ function renderAbast(){
   document.getElementById('abast-empty').style.display = b ? 'none' : 'block';
   document.getElementById('abast-content').style.display = b ? 'block' : 'none';
   if(!b) return;
-  document.getElementById('b_valor').textContent = fmtMoney(b.valor);
+  const fmtMi = (v) => Math.abs(v)>=1e6 ? (v/1e6).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' mi' : fmtNum(Math.round(v));
+  const fmt2 = (v) => Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const MESES_FULL = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
   document.getElementById('b_qtd').textContent = fmtNum(b.qtd);
-  document.getElementById('b_litros').textContent = fmtNum(b.litros);
-  barList(document.getElementById('b_porObra'), b.porObra||{}, {money:true});
-  mkChart('b_chartMes', {type:'bar', data:{labels:Object.keys(b.porMes), datasets:[{data:Object.values(b.porMes), backgroundColor:COLORS.navy, borderRadius:5}]},
-    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}});
+  document.getElementById('b_valor').textContent = 'R$ ' + fmtMi(b.valor);
+  document.getElementById('b_valorFull').textContent = fmtMoney(b.valor);
+  document.getElementById('b_litros').textContent = fmtMi(b.litros);
+  document.getElementById('b_litrosFull').textContent = fmtNum(Math.round(b.litros)) + ' L';
+  document.getElementById('b_desempenho').textContent = b.desempenho != null ? fmt2(b.desempenho) : '—';
+  document.getElementById('b_precoMedio').textContent = b.precoMedio != null ? fmt2(b.precoMedio) : '—';
+  const moneyLabel = (v) => (!v ? '' : (Math.abs(v)>=5e5 ? (v/1e6).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' Mi' : (Math.abs(v)>=1e3 ? Math.round(v/1e3)+' Mil' : fmtNum(Math.round(v)))));
+  // Custo por mês (valores em R$, meses por extenso como no BI do cliente)
+  const mesesAb = Object.keys(b.porMes||{}).map(Number).sort((x,y)=>x-y);
+  mkChart('b_chartMes', {type:'bar', data:{labels:mesesAb.map(m=>MESES_FULL[m-1]||m), datasets:[{data:mesesAb.map(m=>b.porMes[m]), backgroundColor:COLORS.blue, borderRadius:0, maxBarThickness:46}]},
+    options:{responsive:true,maintainAspectRatio:false,layout:{padding:{top:18}},
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:(c)=>fmtMoney(c.parsed.y)}},datalabels:{formatter:(v)=>moneyLabel(v)}},
+      scales:{y:{display:false,beginAtZero:true},x:{grid:{display:false}}}}});
+  // Tipo de serviço (quantidade)
+  const servLabels = Object.keys(b.porServico||{}).sort((x,y)=>b.porServico[y]-b.porServico[x]);
+  mkChart('b_chartServico', {type:'bar', data:{labels:servLabels, datasets:[{data:servLabels.map(k=>b.porServico[k]), backgroundColor:COLORS.blue, borderRadius:0, maxBarThickness:46}]},
+    options:{responsive:true,maintainAspectRatio:false,layout:{padding:{top:18}},
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:(c)=>fmtNum(c.parsed.y)+' transações'}},datalabels:{formatter:(v)=>v>=1000?Math.round(v/1000)+' Mil':fmtNum(v)}},
+      scales:{y:{display:false,beginAtZero:true},x:{grid:{display:false}}}}});
+  // Tabela por obra
+  const obras = b.porObraTabela||[];
+  document.getElementById('b_tabelaObra').innerHTML = obras.map(o=>`<tr><td>${o.obra}</td><td class="n">${fmtNum(o.qtd)}</td><td class="n">${fmt2(o.litros)}</td><td class="n">${fmt2(o.valor)}</td></tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--muted)">Sem dados</td></tr>';
+  const tObra = obras.reduce((a,o)=>({q:a.q+Number(o.qtd||0), l:a.l+Number(o.litros||0), v:a.v+Number(o.valor||0)}),{q:0,l:0,v:0});
+  document.getElementById('b_tabelaObraTotal').innerHTML = obras.length ? `<tr style="font-weight:700"><td>Total</td><td class="n">${fmtNum(tObra.q)}</td><td class="n">${fmt2(tObra.l)}</td><td class="n">${fmt2(tObra.v)}</td></tr>` : '';
+  // Custo por tipo de combustível (valores em R$, maior → menor)
+  const combLabels = Object.keys(b.porCombustivel||{}).sort((x,y)=>b.porCombustivel[y].valor-b.porCombustivel[x].valor);
+  mkChart('b_chartComb', {type:'bar', data:{labels:combLabels, datasets:[{data:combLabels.map(k=>b.porCombustivel[k].valor), backgroundColor:COLORS.blue, borderRadius:0, maxBarThickness:46}]},
+    options:{responsive:true,maintainAspectRatio:false,layout:{padding:{top:18}},
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:(c)=>fmtMoney(c.parsed.y)}},datalabels:{formatter:(v)=>moneyLabel(v)}},
+      scales:{y:{display:false,beginAtZero:true},x:{grid:{display:false},ticks:{font:{size:9.5},maxRotation:0,autoSkip:false,callback:function(v){ const l=String(this.getLabelForValue(v)); return l.indexOf(' ')>0 && l.length>7 ? l.split(' ') : l; }}}}}});
+  // Tabelas: estabelecimentos, placas, motoristas
+  document.getElementById('b_tabelaEstab').innerHTML = (b.porEstabelecimento||[]).map(e=>`<tr><td>${e.nome}</td><td class="n">${fmt2(e.litros)}</td><td class="n">${fmt2(e.valor)}</td><td class="n">${fmt2(e.reembolsado)}</td></tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--muted)">Sem dados</td></tr>';
+  document.getElementById('b_tabelaPlacas').innerHTML = (b.topPlacas||[]).map(p=>`<tr><td>${p.placa}</td><td class="n">${fmt2(p.litros)}</td><td class="n">${fmt2(p.valor)}</td></tr>`).join('') || '<tr><td colspan="3" style="text-align:center;color:var(--muted)">Sem dados</td></tr>';
+  document.getElementById('b_tabelaMotoristas').innerHTML = (b.topMotoristas||[]).map(m=>`<tr><td>${m.nome}</td><td class="n">${fmt2(m.valor)}</td></tr>`).join('') || '<tr><td colspan="2" style="text-align:center;color:var(--muted)">Sem dados</td></tr>';
   const formaPagLabels = Object.keys(b.porFormaPagamento||{});
   // Mesma paleta azul do gráfico de forma de pagamento do BI do cliente (TAG/CORINGA em tons de azul).
   const formaPagCores = PAL;
@@ -2662,7 +2715,15 @@ renderAll();
         litros: Number(b.litros)||0,
         porMes: b.porMes || {},
         porObra: topN(b.porObra || {}, 8),
-        porFormaPagamento: b.porFormaPagamento || {}
+        porFormaPagamento: b.porFormaPagamento || {},
+        porServico: b.porServico || {},
+        porObraTabela: b.porObraTabela || [],
+        porCombustivel: b.porCombustivel || {},
+        porEstabelecimento: b.porEstabelecimento || [],
+        topPlacas: b.topPlacas || [],
+        topMotoristas: b.topMotoristas || [],
+        desempenho: b.desempenho != null ? Number(b.desempenho) : null,
+        precoMedio: b.precoMedio != null ? Number(b.precoMedio) : null
       };
     } catch(error){ console.error('abastecimento_rpc', error); }
   }
